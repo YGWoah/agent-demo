@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 from agent.context import ConversationContext
+from agent.permissions import PermissionPolicy
 from llm.gemini import GeminiLLM, LLMMessage, ToolResult
 from tools.base import ToolCall, ToolDefinition
 
@@ -19,6 +20,7 @@ class Agent:
         max_steps: int = 5,
         max_context_messages: int = 12,
         log_tools: bool = True,
+        permission_policy: PermissionPolicy | None = None,
     ) -> None:
         self._llm = llm
         self._tools = tools
@@ -26,6 +28,7 @@ class Agent:
         self._max_steps = max_steps
         self._context = ConversationContext(max_messages=max_context_messages)
         self._log_tools = log_tools
+        self._permission_policy = permission_policy or PermissionPolicy()
 
     def run(self, prompt: str) -> AgentResponse:
         self._context.add(LLMMessage(role="user", text=prompt))
@@ -63,6 +66,16 @@ class Agent:
                     ToolResult(
                         name=tool_call.name,
                         result=f"Unknown tool: {tool_call.name}",
+                    )
+                )
+                continue
+
+            permission = self._permission_policy.check(tool_call)
+            if not permission.allowed:
+                results.append(
+                    ToolResult(
+                        name=tool_call.name,
+                        result=permission.reason or "Tool call denied.",
                     )
                 )
                 continue
