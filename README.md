@@ -1,8 +1,28 @@
 ```bash
 source .venv/bin/activate
 pip install -r requirements.txt
-.venv/bin/python src/demo.py "What files are in the workspace? Use the available tools."
+.venv/bin/python src/demo.py
 
+```
+
+## Interactive CLI
+
+Start the app once, then type questions:
+
+```bash
+.venv/bin/python src/demo.py
+```
+
+Commands:
+
+- `/help`: show commands
+- `/clear`: reset conversation context
+- `/exit` or `/quit`: close the app
+
+One-shot mode still works:
+
+```bash
+.venv/bin/python src/demo.py "What files are in the workspace? Use the available tools."
 ```
 
 Tool names are printed by default whenever the agent runs a tool.
