@@ -40,8 +40,8 @@ class GeminiLLM:
             config=self._build_config(tools),
         )
         tool_calls = [
-                ToolCall(name=call.name or "", args=dict(call.args or {}))
-                for call in response.function_calls or []
+            ToolCall(name=call.name or "", args=dict(call.args or {}))
+            for call in response.function_calls or []
         ]
 
         return LLMResponse(
