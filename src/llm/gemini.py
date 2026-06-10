@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from google import genai
 from google.genai import types
 
+from agent.system_prompt import SYSTEM_PROMPT
 from tools.base import ToolCall, ToolDefinition
 
 
@@ -15,13 +16,19 @@ class LLMMessage:
 
 
 class GeminiLLM:
-    def __init__(self, api_key: str | None = None, model: str | None = None) -> None:
+    def __init__(
+        self,
+        api_key: str | None = None,
+        model: str | None = None,
+        system_instruction: str = SYSTEM_PROMPT,
+    ) -> None:
         api_key = api_key or os.getenv("GEMINI_API_KEY")
         if not api_key:
             raise ValueError("Missing GEMINI_API_KEY environment variable.")
 
         self._client = genai.Client(api_key=api_key)
         self._model = model or os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+        self._system_instruction = system_instruction
 
     def generate(
         self,
@@ -52,22 +59,23 @@ class GeminiLLM:
     def _build_config(
         self,
         tools: list[ToolDefinition] | None,
-    ) -> types.GenerateContentConfig | None:
-        if not tools:
-            return None
-
+    ) -> types.GenerateContentConfig:
         declarations = [
             types.FunctionDeclaration(
                 name=tool.name,
                 description=tool.description,
                 parametersJsonSchema=tool.parameters,
             )
-            for tool in tools
+            for tool in tools or []
         ]
 
-        return types.GenerateContentConfig(
-            tools=[types.Tool(functionDeclarations=declarations)]
-        )
+        config_args: dict[str, object] = {
+            "systemInstruction": self._system_instruction,
+        }
+        if declarations:
+            config_args["tools"] = [types.Tool(functionDeclarations=declarations)]
+
+        return types.GenerateContentConfig(**config_args)
 
     def tool_calls_message(self, tool_calls: list[ToolCall]) -> LLMMessage:
         return LLMMessage(
