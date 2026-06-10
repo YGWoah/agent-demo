@@ -2,12 +2,16 @@ import os
 from dataclasses import dataclass
 
 from google import genai
+from google.genai import types
+
+from tools.base import ToolCall, ToolDefinition
 
 
 @dataclass(frozen=True)
 class LLMMessage:
     role: str
-    text: str
+    text: str | None = None
+    parts: list[types.Part] | None = None
 
 
 class GeminiLLM:
@@ -19,10 +23,81 @@ class GeminiLLM:
         self._client = genai.Client(api_key=api_key)
         self._model = model or os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
-    def generate(self, messages: list[LLMMessage]) -> str:
-        prompt = "\n".join(f"{message.role}: {message.text}" for message in messages)
+    def generate(
+        self,
+        messages: list[LLMMessage],
+        tools: list[ToolDefinition] | None = None,
+    ) -> "LLMResponse":
         response = self._client.models.generate_content(
             model=self._model,
-            contents=prompt,
+            contents=[
+                types.Content(
+                    role=message.role,
+                    parts=message.parts or [types.Part(text=message.text or "")],
+                )
+                for message in messages
+            ],
+            config=self._build_config(tools),
         )
-        return response.text or ""
+        tool_calls = [
+                ToolCall(name=call.name or "", args=dict(call.args or {}))
+                for call in response.function_calls or []
+        ]
+
+        return LLMResponse(
+            text="" if tool_calls else response.text or "",
+            tool_calls=tool_calls,
+        )
+
+    def _build_config(
+        self,
+        tools: list[ToolDefinition] | None,
+    ) -> types.GenerateContentConfig | None:
+        if not tools:
+            return None
+
+        declarations = [
+            types.FunctionDeclaration(
+                name=tool.name,
+                description=tool.description,
+                parametersJsonSchema=tool.parameters,
+            )
+            for tool in tools
+        ]
+
+        return types.GenerateContentConfig(
+            tools=[types.Tool(functionDeclarations=declarations)]
+        )
+
+    def tool_calls_message(self, tool_calls: list[ToolCall]) -> LLMMessage:
+        return LLMMessage(
+            role="model",
+            parts=[
+                types.Part.from_function_call(name=tool_call.name, args=tool_call.args)
+                for tool_call in tool_calls
+            ],
+        )
+
+    def tool_results_message(self, results: list["ToolResult"]) -> LLMMessage:
+        return LLMMessage(
+            role="user",
+            parts=[
+                types.Part.from_function_response(
+                    name=result.name,
+                    response={"result": result.result},
+                )
+                for result in results
+            ],
+        )
+
+
+@dataclass(frozen=True)
+class LLMResponse:
+    text: str
+    tool_calls: list[ToolCall]
+
+
+@dataclass(frozen=True)
+class ToolResult:
+    name: str
+    result: str
